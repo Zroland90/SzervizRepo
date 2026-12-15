@@ -23,7 +23,7 @@ namespace MuhelyNaploVizsaremek
                 app.MapOpenApi();
             }
 
-            app.UseHttpsRedirection();
+
 
             app.UseAuthorization();
 
