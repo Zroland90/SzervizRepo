@@ -9,6 +9,7 @@ namespace MuhelyNaploVizsaremek.Controllers
     public class MunkalapokController : ControllerBase
     {
         private readonly string _connectionString;
+        private readonly string[] _statuszok = { "felveve", "folyamatban", "kesz" };
 
         public MunkalapokController(IConfiguration config)
         {
@@ -82,13 +83,30 @@ namespace MuhelyNaploVizsaremek.Controllers
         [HttpPost]
         public IActionResult UjMunkalap(Munkalap munkalap)
         {
+            string hibaLeiras = munkalap.HibaLeiras.Trim();
+
+            if (hibaLeiras == "")
+            {
+                return BadRequest("A hiba leírása kötelező!");
+            }
+
             using MySqlConnection conn = new MySqlConnection(_connectionString);
             conn.Open();
+
+            string ellenorzoSql = "SELECT COUNT(*) FROM autok WHERE id = @autoId";
+            using MySqlCommand ellenorzo = new MySqlCommand(ellenorzoSql, conn);
+            ellenorzo.Parameters.AddWithValue("@autoId", munkalap.AutoId);
+            int darab = Convert.ToInt32(ellenorzo.ExecuteScalar());
+
+            if (darab == 0)
+            {
+                return NotFound("Nincs ilyen autó!");
+            }
 
             string sql = "INSERT INTO munkalapok (auto_id, hiba_leiras) VALUES (@autoId, @hibaLeiras)";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@autoId", munkalap.AutoId);
-            cmd.Parameters.AddWithValue("@hibaLeiras", munkalap.HibaLeiras);
+            cmd.Parameters.AddWithValue("@hibaLeiras", hibaLeiras);
             cmd.ExecuteNonQuery();
 
             return Ok("Munkalap rögzítve!");
@@ -98,6 +116,16 @@ namespace MuhelyNaploVizsaremek.Controllers
         [HttpPut("{id}")]
         public IActionResult Modositas(int id, Munkalap munkalap)
         {
+            if (!_statuszok.Contains(munkalap.Statusz))
+            {
+                return BadRequest("Érvénytelen státusz!");
+            }
+
+            if (munkalap.Osszeg < 0)
+            {
+                return BadRequest("Az összeg nem lehet negatív!");
+            }
+
             using MySqlConnection conn = new MySqlConnection(_connectionString);
             conn.Open();
 
@@ -105,12 +133,37 @@ namespace MuhelyNaploVizsaremek.Controllers
                          "osszeg = @osszeg WHERE id = @id";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@statusz", munkalap.Statusz);
-            cmd.Parameters.AddWithValue("@elvegzettMunka", munkalap.ElvegzettMunka);
+            cmd.Parameters.AddWithValue("@elvegzettMunka", munkalap.ElvegzettMunka?.Trim());
             cmd.Parameters.AddWithValue("@osszeg", munkalap.Osszeg);
             cmd.Parameters.AddWithValue("@id", id);
-            cmd.ExecuteNonQuery();
+            int modositott = cmd.ExecuteNonQuery();
+
+            if (modositott == 0)
+            {
+                return NotFound("Nincs ilyen munkalap!");
+            }
 
             return Ok("Munkalap módosítva!");
+        }
+
+        // DELETE: api/munkalapok/5
+        [HttpDelete("{id}")]
+        public IActionResult Torles(int id)
+        {
+            using MySqlConnection conn = new MySqlConnection(_connectionString);
+            conn.Open();
+
+            string sql = "DELETE FROM munkalapok WHERE id = @id";
+            using MySqlCommand cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
+            int torolt = cmd.ExecuteNonQuery();
+
+            if (torolt == 0)
+            {
+                return NotFound("Nincs ilyen munkalap!");
+            }
+
+            return Ok("Munkalap törölve!");
         }
     }
 }

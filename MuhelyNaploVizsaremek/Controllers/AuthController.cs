@@ -21,6 +21,20 @@ namespace MuhelyNaploVizsaremek.Controllers
         [HttpPost("regisztracio")]
         public IActionResult Regisztracio(RegisztracioKeres keres)
         {
+            string nev = keres.Nev.Trim();
+            string email = keres.Email.Trim().ToLower();
+            string telefonszam = keres.Telefonszam.Trim();
+
+            if (nev == "" || email == "" || telefonszam == "" || keres.Jelszo == "")
+            {
+                return BadRequest("Minden mező kitöltése kötelező!");
+            }
+
+            if (keres.Jelszo.Length < 6)
+            {
+                return BadRequest("A jelszónak legalább 6 karakterből kell állnia!");
+            }
+
             if (keres.Szerepkor != "ugyfel" && keres.Szerepkor != "szerelo")
             {
                 return BadRequest("Érvénytelen szerepkör!");
@@ -31,17 +45,27 @@ namespace MuhelyNaploVizsaremek.Controllers
                 return BadRequest("Hibás szerelői kód!");
             }
 
-            string jelszoHash = BCrypt.Net.BCrypt.HashPassword(keres.Jelszo);
-
             using MySqlConnection conn = new MySqlConnection(_connectionString);
             conn.Open();
+
+            string ellenorzoSql = "SELECT COUNT(*) FROM felhasznalok WHERE email = @email";
+            using MySqlCommand ellenorzo = new MySqlCommand(ellenorzoSql, conn);
+            ellenorzo.Parameters.AddWithValue("@email", email);
+            int darab = Convert.ToInt32(ellenorzo.ExecuteScalar());
+
+            if (darab > 0)
+            {
+                return Conflict("Ezzel az email címmel már regisztráltak!");
+            }
+
+            string jelszoHash = BCrypt.Net.BCrypt.HashPassword(keres.Jelszo);
 
             string sql = "INSERT INTO felhasznalok (nev, email, telefonszam, jelszo_hash, szerepkor) " +
                          "VALUES (@nev, @email, @telefonszam, @jelszoHash, @szerepkor)";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@nev", keres.Nev);
-            cmd.Parameters.AddWithValue("@email", keres.Email);
-            cmd.Parameters.AddWithValue("@telefonszam", keres.Telefonszam);
+            cmd.Parameters.AddWithValue("@nev", nev);
+            cmd.Parameters.AddWithValue("@email", email);
+            cmd.Parameters.AddWithValue("@telefonszam", telefonszam);
             cmd.Parameters.AddWithValue("@jelszoHash", jelszoHash);
             cmd.Parameters.AddWithValue("@szerepkor", keres.Szerepkor);
             cmd.ExecuteNonQuery();
@@ -58,7 +82,7 @@ namespace MuhelyNaploVizsaremek.Controllers
 
             string sql = "SELECT id, nev, jelszo_hash, szerepkor FROM felhasznalok WHERE email = @email";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
-            cmd.Parameters.AddWithValue("@email", keres.Email);
+            cmd.Parameters.AddWithValue("@email", keres.Email.Trim().ToLower());
             using MySqlDataReader reader = cmd.ExecuteReader();
 
             if (!reader.Read() || !BCrypt.Net.BCrypt.Verify(keres.Jelszo, reader.GetString("jelszo_hash")))

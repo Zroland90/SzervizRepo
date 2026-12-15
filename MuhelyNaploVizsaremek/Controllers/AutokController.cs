@@ -51,7 +51,8 @@ namespace MuhelyNaploVizsaremek.Controllers
             using MySqlConnection conn = new MySqlConnection(_connectionString);
             conn.Open();
 
-            string sql = "SELECT id, felhasznalo_id, rendszam, marka, tipus FROM autok WHERE felhasznalo_id = @felhasznaloId";
+            string sql = "SELECT id, felhasznalo_id, rendszam, marka, tipus FROM autok " +
+                         "WHERE felhasznalo_id = @felhasznaloId ORDER BY rendszam";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@felhasznaloId", felhasznaloId);
             using MySqlDataReader reader = cmd.ExecuteReader();
@@ -74,19 +75,63 @@ namespace MuhelyNaploVizsaremek.Controllers
         [HttpPost]
         public IActionResult UjAuto(Auto auto)
         {
+            string rendszam = auto.Rendszam.Trim().ToUpper();
+            string marka = auto.Marka.Trim();
+            string tipus = auto.Tipus.Trim();
+
+            if (rendszam == "" || marka == "" || tipus == "")
+            {
+                return BadRequest("Minden mező kitöltése kötelező!");
+            }
+
             using MySqlConnection conn = new MySqlConnection(_connectionString);
             conn.Open();
+
+            string ellenorzoSql = "SELECT COUNT(*) FROM autok WHERE rendszam = @rendszam";
+            using MySqlCommand ellenorzo = new MySqlCommand(ellenorzoSql, conn);
+            ellenorzo.Parameters.AddWithValue("@rendszam", rendszam);
+            int darab = Convert.ToInt32(ellenorzo.ExecuteScalar());
+
+            if (darab > 0)
+            {
+                return Conflict("Ez a rendszám már szerepel a rendszerben!");
+            }
 
             string sql = "INSERT INTO autok (felhasznalo_id, rendszam, marka, tipus) " +
                          "VALUES (@felhasznaloId, @rendszam, @marka, @tipus)";
             using MySqlCommand cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@felhasznaloId", auto.FelhasznaloId);
-            cmd.Parameters.AddWithValue("@rendszam", auto.Rendszam);
-            cmd.Parameters.AddWithValue("@marka", auto.Marka);
-            cmd.Parameters.AddWithValue("@tipus", auto.Tipus);
+            cmd.Parameters.AddWithValue("@rendszam", rendszam);
+            cmd.Parameters.AddWithValue("@marka", marka);
+            cmd.Parameters.AddWithValue("@tipus", tipus);
             cmd.ExecuteNonQuery();
 
             return Ok("Az autó rögzítve!");
+        }
+
+        // DELETE: api/autok/5
+        [HttpDelete("{id}")]
+        public IActionResult Torles(int id)
+        {
+            using MySqlConnection conn = new MySqlConnection(_connectionString);
+            conn.Open();
+
+            string munkalapSql = "DELETE FROM munkalapok WHERE auto_id = @id";
+            using MySqlCommand munkalapCmd = new MySqlCommand(munkalapSql, conn);
+            munkalapCmd.Parameters.AddWithValue("@id", id);
+            munkalapCmd.ExecuteNonQuery();
+
+            string sql = "DELETE FROM autok WHERE id = @id";
+            using MySqlCommand cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@id", id);
+            int torolt = cmd.ExecuteNonQuery();
+
+            if (torolt == 0)
+            {
+                return NotFound("Nincs ilyen autó!");
+            }
+
+            return Ok("Az autó törölve!");
         }
     }
 }
